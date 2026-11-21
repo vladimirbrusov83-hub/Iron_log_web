@@ -106,6 +106,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   notes            text NOT NULL DEFAULT ''
 );
 
+-- Set when a finished workout is reopened from History; finishing again adds
+-- the time since then to duration_seconds and clears it.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS resumed_at timestamptz;
+
 CREATE INDEX IF NOT EXISTS sessions_started_idx ON sessions (started_at DESC);
 
 -- At most one unfinished session. Starting a workout while another is open is

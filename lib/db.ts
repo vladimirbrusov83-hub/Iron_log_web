@@ -532,7 +532,7 @@ export async function duplicateProgram(id: string): Promise<string | null> {
 type SessionRow = {
   id: string; started_at: string; finished_at: string | null; day_name: string;
   program_name: string; program_id: string | null; day_id: string | null;
-  duration_seconds: number; notes: string;
+  duration_seconds: number; notes: string; resumed_at: string | null;
 };
 
 /** Loads whole sessions — exercise logs and every set — in three queries. */
@@ -587,6 +587,10 @@ async function hydrateSessions(sessionRows: SessionRow[]): Promise<Session[]> {
     id: s.id, startedAt: s.started_at, finishedAt: s.finished_at,
     dayName: s.day_name, programName: s.program_name, programId: s.program_id,
     dayId: s.day_id, durationSeconds: s.duration_seconds, notes: s.notes,
+    // A reopened workout's clock carries on from the time already banked.
+    clockStartedAt: s.resumed_at
+      ? new Date(new Date(s.resumed_at).getTime() - s.duration_seconds * 1000).toISOString()
+      : s.started_at,
     exercises: logsBySession.get(s.id) ?? [],
   }));
 }
@@ -596,7 +600,7 @@ async function hydrateSessions(sessionRows: SessionRow[]): Promise<Session[]> {
 export async function getActiveSession(): Promise<Session | null> {
   const rows = (await sql`
     SELECT id, started_at, finished_at, day_name, program_name, program_id,
-           day_id, duration_seconds, notes
+           day_id, duration_seconds, notes, resumed_at
       FROM sessions WHERE finished_at IS NULL`) as SessionRow[];
   return (await hydrateSessions(rows))[0] ?? null;
 }
@@ -604,7 +608,7 @@ export async function getActiveSession(): Promise<Session | null> {
 export async function getSession(id: string): Promise<Session | null> {
   const rows = (await sql`
     SELECT id, started_at, finished_at, day_name, program_name, program_id,
-           day_id, duration_seconds, notes
+           day_id, duration_seconds, notes, resumed_at
       FROM sessions WHERE id = ${id}`) as SessionRow[];
   return (await hydrateSessions(rows))[0] ?? null;
 }
@@ -617,7 +621,7 @@ export async function getSession(id: string): Promise<Session | null> {
 export async function getPreviousSession(session: Session): Promise<Session | null> {
   const rows = (await sql`
     SELECT id, started_at, finished_at, day_name, program_name, program_id,
-           day_id, duration_seconds, notes
+           day_id, duration_seconds, notes, resumed_at
       FROM sessions
      WHERE finished_at IS NOT NULL AND id <> ${session.id}
        AND started_at < ${session.startedAt}::timestamptz
@@ -631,7 +635,7 @@ export async function getPreviousSession(session: Session): Promise<Session | nu
 export async function getFinishedSessions(limit = 50): Promise<Session[]> {
   const rows = (await sql`
     SELECT id, started_at, finished_at, day_name, program_name, program_id,
-           day_id, duration_seconds, notes
+           day_id, duration_seconds, notes, resumed_at
       FROM sessions WHERE finished_at IS NOT NULL
      ORDER BY started_at DESC LIMIT ${limit}`) as SessionRow[];
   return hydrateSessions(rows);
@@ -843,13 +847,36 @@ export async function finishSession(sessionId: string): Promise<PersonalRecord[]
 
   const records = await recordPersonalRecords(sessionId);
 
+  // A reopened workout adds the time since it was reopened to what it already
+  // had, so a resume the next morning doesn't count the night in between.
   await sql`
     UPDATE sessions
        SET finished_at = now(),
-           duration_seconds = greatest(0, extract(epoch FROM now() - started_at)::int)
+           duration_seconds = CASE
+             WHEN resumed_at IS NULL
+               THEN greatest(0, extract(epoch FROM now() - started_at)::int)
+             ELSE duration_seconds + greatest(0, extract(epoch FROM now() - resumed_at)::int)
+           END,
+           resumed_at = NULL
      WHERE id = ${sessionId} AND finished_at IS NULL`;
 
   return records;
+}
+
+/**
+ * Reopens a finished workout from History so lifts or sets can be added. It
+ * keeps its date, sets and duration; finishing again re-sweeps and re-scores
+ * records. Returns false when another workout is open — there is only ever one.
+ */
+export async function resumeSession(sessionId: string): Promise<boolean> {
+  const open = (await sql`
+    SELECT id FROM sessions WHERE finished_at IS NULL`) as { id: string }[];
+  if (open.length > 0) return open[0].id === sessionId;
+  const rows = (await sql`
+    UPDATE sessions SET finished_at = NULL, resumed_at = now()
+     WHERE id = ${sessionId} AND finished_at IS NOT NULL
+     RETURNING id`) as { id: string }[];
+  return rows.length > 0;
 }
 
 /* ---------------------------------------------------------------- records */
@@ -866,6 +893,10 @@ export async function finishSession(sessionId: string): Promise<PersonalRecord[]
 async function recordPersonalRecords(sessionId: string): Promise<PersonalRecord[]> {
   const session = await getSession(sessionId);
   if (!session) return [];
+
+  // A resumed workout is finished twice; its first round of records goes so
+  // the second doesn't leave two rows for one lift.
+  await sql`DELETE FROM personal_records WHERE session_id = ${sessionId}`;
 
   const created: PersonalRecord[] = [];
   for (const log of session.exercises) {

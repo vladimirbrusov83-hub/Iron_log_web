@@ -94,6 +94,9 @@ export type Session = {
   dayId: string | null;
   durationSeconds: number;
   notes: string;
+  /** Where the workout clock counts from — `startedAt`, or for a workout
+   *  reopened from History, the resume time less the time already banked. */
+  clockStartedAt: string;
   exercises: ExerciseLog[];
 };
 

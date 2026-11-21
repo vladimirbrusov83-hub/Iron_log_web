@@ -478,3 +478,14 @@ but Vladimir did not ask for push) and `.ironlog` export/import.
 
 The iOS app is still at `~/Documents/IronLog/IronLog/` with uncommitted work in it.
 Vladimir asked for it to be left alone — do not commit or push that repo.
+
+## Resuming a finished workout
+
+`/history/[id]` has **Resume workout** (Nov 21 2026, his ask: finish, then decide to add
+lifts or sets). `resumeSession` sets `finished_at = NULL` and `sessions.resumed_at = now()`;
+the date stays. Disabled while another workout is open (one open session, index-enforced).
+Finishing again adds `now() − resumed_at` to the banked `duration_seconds` instead of
+recomputing from `started_at`, so a next-morning resume doesn't count the night. The gym
+clock reads `session.clockStartedAt` (resume time less banked time). `recordPersonalRecords`
+deletes the session's own PR rows first, so a second finish doesn't duplicate them.
+`/history/[id]` on an open session redirects to `/log/[id]`.

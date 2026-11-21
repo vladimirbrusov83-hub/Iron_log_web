@@ -33,6 +33,14 @@ export async function finishWorkout(sessionId: string) {
   redirect(`/history/${sessionId}`);
 }
 
+export async function resumeWorkout(sessionId: string) {
+  const ok = await db.resumeSession(sessionId);
+  revalidatePath("/");
+  revalidatePath("/history");
+  revalidatePath("/stats");
+  redirect(ok ? `/log/${sessionId}` : `/history/${sessionId}`);
+}
+
 export async function discardWorkout(sessionId: string) {
   await db.deleteSession(sessionId);
   revalidatePath("/");

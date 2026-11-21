@@ -66,7 +66,7 @@ export function Workout({ session, settings, library: initialLibrary, previous, 
         <div className="mx-auto max-w-2xl px-4 py-3">
           <div className="mb-1 flex items-center justify-between gap-3">
             <BackLink href="/" label={session.programName || "Freestyle"} className="min-w-0" />
-            <WorkoutClock startedAt={session.startedAt} />
+            <WorkoutClock startedAt={session.clockStartedAt} />
           </div>
           <div className="flex items-end justify-between gap-3">
             <div className="min-w-0">

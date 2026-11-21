@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
-import { removeSession } from "@/app/actions";
-import { getPreviousSession, getSession, getSettings } from "@/lib/db";
+import { notFound, redirect } from "next/navigation";
+import { removeSession, resumeWorkout } from "@/app/actions";
+import { getActiveSession, getPreviousSession, getSession, getSettings } from "@/lib/db";
 import { BAND_COLOR, Button, Header, Page, Panel, SectionTitle } from "@/components/ui";
 import {
   effectiveReps, effectiveRepsByMuscle, effectiveRepsCoverage, totalEffectiveReps,
@@ -12,8 +12,10 @@ export const dynamic = "force-dynamic";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [session, settings] = await Promise.all([getSession(id), getSettings()]);
+  const [session, settings, active] = await Promise.all([getSession(id), getSettings(), getActiveSession()]);
   if (!session) notFound();
+  // Reopened and still running — the gym screen is where it lives now.
+  if (!session.finishedAt) redirect(`/log/${session.id}`);
 
   const sets = session.exercises.flatMap((e) => e.sets);
   const coverage = effectiveRepsCoverage(sets);
@@ -164,7 +166,16 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         </Panel>
       )}
 
-      <form action={removeSession.bind(null, session.id)} className="mt-6">
+      <form action={resumeWorkout.bind(null, session.id)} className="mt-6">
+        <Button variant="primary" className="w-full" disabled={!!active}>Resume workout</Button>
+        <p className="mt-1.5 text-center text-[11px] text-ink-faint">
+          {active
+            ? "Finish or discard the open workout first."
+            : "Reopens it to add lifts or sets. Its date and time so far are kept."}
+        </p>
+      </form>
+
+      <form action={removeSession.bind(null, session.id)} className="mt-3">
         <Button variant="danger" className="w-full">Delete this session</Button>
       </form>
     </Page>
