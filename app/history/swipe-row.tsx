@@ -154,13 +154,15 @@ export function SwipeRow({
           transition: dragging ? "none" : "transform 220ms ease",
           touchAction: "pan-y",
         }}
-        className={`relative bg-panel ${compact ? "h-full" : ""} ${pending ? "opacity-40" : ""}`}
+        className={`relative bg-panel ${compact ? "h-full" : ""} ${pending ? "opacity-40" : ""} ${confirming ? "hidden" : ""}`}
       >
         {children}
       </div>
 
+      {/* In the flow, not absolute over the card: the card is shorter than the
+          text + buttons, and overflow-hidden clipped the buttons' bottom. */}
       {confirming && (
-        <div className="absolute inset-0 z-10 flex flex-col justify-center gap-2
+        <div className="relative z-10 flex flex-col justify-center gap-3
                         rounded-2xl border border-bad/30 bg-panel-2 px-4 py-3">
           <p className="text-sm">
             Delete <span className="font-medium">{label}</span>? Its sets and effective reps
@@ -171,7 +173,7 @@ export function SwipeRow({
               type="button"
               disabled={pending}
               onClick={() => { setConfirming(false); onOpen(null); }}
-              className="min-h-9 flex-1 rounded-xl border border-line-2 bg-panel px-3
+              className="min-h-11 flex-1 rounded-xl border border-line-2 bg-panel px-3
                          text-sm font-semibold text-ink disabled:opacity-40"
             >
               Cancel
@@ -187,7 +189,7 @@ export function SwipeRow({
                   finally { setConfirming(false); onOpen(null); }
                 })
               }
-              className="min-h-9 flex-1 rounded-xl bg-bad px-3 text-sm font-semibold text-black
+              className="min-h-11 flex-1 rounded-xl bg-bad px-3 text-sm font-semibold text-black
                          disabled:opacity-40"
             >
               {pending ? "Deleting…" : "Delete"}
