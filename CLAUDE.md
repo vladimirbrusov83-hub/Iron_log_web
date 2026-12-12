@@ -190,8 +190,12 @@ last workout's note on the left, today's on the right, each tap-to-open for the 
 |---|---|---|
 | Right half, "Note · Today" | `exercise_logs.notes` | this session's; saved via `noteExercise` when the window closes |
 | Left half, "Note · <date>" | last finished session's `exercise_logs.notes` | from `getLastSessionSets` (`LastSession.notes`, first non-empty by position) |
-| Left half, fallback | `exercises.notes` (library) | only when last session left no note — kept so notes written before the split still show. Read-only in the gym; edited under More → Exercises |
 
+- **Setup note** (Dec 2026, his ask, ported from Effective Log 2585f77): a strip above the
+  split, `SetupNote`. It is `exercises.notes` (the library field, one copy), shown every
+  time the lift comes round, edited and deleted right there via `noteLibraryExercise`, and
+  still editable under More → Exercises. Empty, it is one dashed "+ Setup note" line. No
+  library row (`getExerciseNote` null) → no strip. It is no longer the left half's fallback.
 - The card is its own `<section>` above the sets, **not** inside the Today column, whose
   tap opens the set sheet.
 - It shows for one-off lifts with no library row too — per-session notes need none.
@@ -200,8 +204,8 @@ last workout's note on the left, today's on the right, each tap-to-open for the 
   keyboard comes up below it.
 - `getExerciseNote(name)` still resolves the library row **by name**, not by
   `exercise_id` (`ON DELETE SET NULL`, and a one-off never had one).
-- `noteLibraryExercise` is no longer called from the gym; the exercise base edits that
-  field through `editExercise`.
+- `noteLibraryExercise` writes the setup note from the gym (notes only); the exercise base
+  edits the same field through `editExercise`.
 
 - `getLastSessionSets` supplies the left column: the most recent *finished* session per
   lift, every completed set of it. It merges duplicate logs of the same name in that

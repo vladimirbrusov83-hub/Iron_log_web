@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  logSet, markExerciseDone, noteExercise, removeSet, setLiftSecondary,
+  logSet, markExerciseDone, noteExercise, noteLibraryExercise, removeSet, setLiftSecondary,
 } from "@/app/actions";
 import { SwipeRow } from "@/app/history/swipe-row";
 import { SecondaryMuscles } from "@/components/secondary-muscles";
@@ -33,8 +33,8 @@ type Props = {
    *  (`?from=`), null when it is simply the most recent one. */
   lastId: string | null;
   liftSessions: LiftSessionOption[];
-  /** The lift's library note, or null when it is not in the library. Shown on
-   *  the left only when last session left no note of its own. */
+  /** The lift's library note — the standing setup note pinned above the
+   *  session notes — or null when the lift is not in the library. */
   note: ExerciseNote | null;
   /** The whole workout so far, per muscle — what the ⋯ panel shows. */
   byMuscle: MuscleSlice[];
@@ -194,10 +194,11 @@ export function ExerciseScreen({
         {/* Above the sets, because a setup cue — seat notch, bar, grip — is
             read before the first one, not after the last. Its own section, not
             inside the Today column, whose tap opens the set sheet. */}
+        {note && <SetupNote sessionId={sessionId} note={note} />}
         <LiftNotes
           sessionId={sessionId}
           log={log}
-          previous={last?.notes || note?.notes || ""}
+          previous={last?.notes || ""}
           lastDate={last?.date ?? null}
         />
 
@@ -490,12 +491,67 @@ export function ExerciseScreen({
 /* ------------------------------------------------------------- notes */
 
 /**
+ * The standing setup note — seat notch, pin, grip — shown every time this lift
+ * comes round until it is changed. It is the library's `exercises.notes`, the
+ * same field More → Exercises edits, so there is one copy of it. Ported from
+ * Effective Log (Dec 2026, his ask); before that it only showed as the left
+ * half's fallback.
+ *
+ * Empty, it folds to one dashed line so it costs almost no screen.
+ */
+function SetupNote({ sessionId, note }: { sessionId: string; note: ExerciseNote }) {
+  const [, startTransition] = useTransition();
+  const [text, setText] = useState(note.notes);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setText(note.notes); }, [note.id, note.notes]);
+
+  function save(value: string) {
+    setOpen(false);
+    const trimmed = value.trim();
+    setText(trimmed);
+    if (trimmed === note.notes.trim()) return;
+    startTransition(() => { void noteLibraryExercise(sessionId, note.id, trimmed); });
+  }
+
+  return (
+    <>
+      {text ? (
+        <button
+          onClick={() => setOpen(true)}
+          className="mb-3 block w-full rounded-2xl border border-accent/40 bg-panel px-3 py-2.5 text-left active:bg-panel-2"
+        >
+          <p className="eyebrow mb-1 text-accent">Setup · every time</p>
+          <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-ink">{text}</p>
+        </button>
+      ) : (
+        <button
+          onClick={() => setOpen(true)}
+          className="mb-3 block w-full rounded-2xl border border-dashed border-line-2 px-3 py-2 text-left text-sm text-ink-faint active:bg-panel-2"
+        >
+          + Setup note <span className="text-[12px]">(seat, pins, grip — shows every time)</span>
+        </button>
+      )}
+
+      {open && (
+        <NoteWindow
+          title="Setup · every time"
+          text={text}
+          editable
+          placeholder="Seat 4, back pad 2, handles on the inside notch"
+          onDelete={text ? () => save("") : undefined}
+          onClose={save}
+        />
+      )}
+    </>
+  );
+}
+
+/**
  * Last session's note beside today's, split the same way as the sets below.
  *
- * Both are `exercise_logs.notes` — one session's note on one lift. The left
- * falls back to the library note (`exercises.notes`, still edited in the
- * exercise base) when last session left none, so the notes written before
- * this split kept showing. Vladimir asked for the split in September 2026:
+ * Both are `exercise_logs.notes` — one session's note on one lift. The
+ * library note (`exercises.notes`) used to be the left half's fallback; it
+ * now has its own strip above, `SetupNote`. Vladimir asked for the split in September 2026:
  * he could read the old note and had nowhere to write today's.
  *
  * Each half is clamped to three lines and opens the whole note on tap — the
@@ -569,9 +625,10 @@ function LiftNotes({
 /** The whole of one note. Anchored to the top so the keyboard, when today's
  *  note is being written, comes up below it rather than over it. */
 function NoteWindow({
-  title, text, editable, onClose,
+  title, text, editable, onClose, placeholder, onDelete,
 }: {
   title: string; text: string; editable: boolean; onClose: (value: string) => void;
+  placeholder?: string; onDelete?: () => void;
 }) {
   const [value, setValue] = useState(text);
 
@@ -587,12 +644,22 @@ function NoteWindow({
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className={`eyebrow ${editable ? "text-accent" : ""}`}>{title}</p>
-          <button
-            onClick={() => onClose(value)}
-            className="display h-11 rounded-lg px-3 text-base font-semibold text-accent"
-          >
-            {editable ? "Save" : "Close"}
-          </button>
+          <div className="flex items-center">
+            {onDelete && (
+              <button
+                onClick={onDelete}
+                className="display h-11 rounded-lg px-3 text-base font-semibold text-ink-faint"
+              >
+                Delete
+              </button>
+            )}
+            <button
+              onClick={() => onClose(value)}
+              className="display h-11 rounded-lg px-3 text-base font-semibold text-accent"
+            >
+              {editable ? "Save" : "Close"}
+            </button>
+          </div>
         </div>
         {editable ? (
           <textarea
@@ -601,7 +668,7 @@ function NoteWindow({
             onChange={(e) => setValue(e.target.value)}
             rows={6}
             maxLength={2000}
-            placeholder="How it went, what to change next time"
+            placeholder={placeholder ?? "How it went, what to change next time"}
             className={`${inputClass} py-2 text-base`}
           />
         ) : (
