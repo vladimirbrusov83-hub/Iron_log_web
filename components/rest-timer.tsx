@@ -4,6 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Where the running rest lives so it survives a navigation. */
 const STORE_KEY = "ironlog.rest";
+/** The rest length last picked by tapping a preset; auto-start uses it until another is tapped. */
+const PICK_KEY = "ironlog.rest.pick";
+
+function readPick(): number | null {
+  try {
+    const v = Number(localStorage.getItem(PICK_KEY));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch { return null; }
+}
 
 function readStored(): { endsAt: number; seconds: number } | null {
   try {
@@ -36,7 +45,8 @@ function readStored(): { endsAt: number; seconds: number } | null {
  * Both fire only after a tap has unlocked audio, which starting the timer is.
  *
  * `autoStartKey` changes every time a set is ticked off; the timer restarts on
- * the default length when it does. Ticking the set is the tap that unlocks
+ * the last preset tapped (remembered in `ironlog.rest.pick`), or the settings
+ * default if none has been tapped yet. Ticking the set is the tap that unlocks
  * audio, so the beep still fires.
  */
 export function RestTimer({
@@ -108,7 +118,7 @@ export function RestTimer({
   useEffect(() => {
     if (autoStartKey !== lastKey.current) {
       lastKey.current = autoStartKey;
-      start(defaultSeconds);
+      start(readPick() ?? defaultSeconds);
     }
   }, [autoStartKey, defaultSeconds, start]);
 
@@ -160,7 +170,10 @@ export function RestTimer({
           {[60, 90, 120, 180].map((s) => (
             <button
               key={s}
-              onClick={() => start(s)}
+              onClick={() => {
+                try { localStorage.setItem(PICK_KEY, String(s)); } catch { /* see start */ }
+                start(s);
+              }}
               className={`display min-h-9 min-w-10 rounded-lg border px-2 text-sm font-semibold ${
                 running && seconds === s
                   ? "border-accent text-accent"
